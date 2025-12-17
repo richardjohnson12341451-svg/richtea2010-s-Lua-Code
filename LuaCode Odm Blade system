@@ -1,0 +1,150 @@
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local Debris = game:GetService("Debris")
+
+local plr = Players.LocalPlayer
+local char = plr.Character or plr.CharacterAdded:Wait()
+local rootPart = char:WaitForChild("HumanoidRootPart")
+local mouse = plr:GetMouse()
+local blades = plr:WaitForChild("Blades")
+
+local remote = ReplicatedStorage:WaitForChild("EquipBlades")
+
+local hrp = char:WaitForChild("HumanoidRootPart")
+local humanoid = char:WaitForChild("Humanoid")
+local animator = humanoid:WaitForChild("Animator")
+
+
+local UnSheath_Anim = 121276023096451
+local Sheath_ANim = 80088814548207
+local Attack_Anim = 96054089905498
+
+local Debounce = false
+local Equipped = false
+local isM1ING = false
+
+
+
+local function loadAnim(id, priority, looped)
+	if not id or id == 0 then return nil end
+	local anim = Instance.new("Animation")
+	anim.AnimationId = "rbxassetid://" .. id
+	local track = animator:LoadAnimation(anim)
+	track.Priority = priority or Enum.AnimationPriority.Action
+	track.Looped = looped == true
+	return track
+end
+
+local UnSheathTrack = loadAnim(UnSheath_Anim, Enum.AnimationPriority.Action,   false)
+local SheathTrack = loadAnim(Sheath_ANim, Enum.AnimationPriority.Action,   false)
+local AttackTrack = loadAnim(Attack_Anim, Enum.AnimationPriority.Action,   false)
+
+local function Cooldown()
+	local sound = ReplicatedStorage.OdmAssests.Equip:Clone()
+	sound.Parent = hrp
+	sound:Play()
+	Debris:AddItem(sound, 2)
+	
+	
+	if Equipped == true then
+		SheathTrack:Play()
+		SheathTrack:GetMarkerReachedSignal("BladesIn"):Connect(function()
+			remote:FireServer("Sheath")
+		end)
+		Equipped = false
+		Debounce = true
+		task.delay(2, function()
+			Debounce = false
+		end)
+	else
+		UnSheathTrack:Play()
+		UnSheathTrack:GetMarkerReachedSignal("BladesOut"):Connect(function()
+			remote:FireServer("UnSheath")
+		end)
+		
+		Equipped = true
+		Debounce = true
+		task.delay(2, function()
+			Debounce = false
+		end)
+	end
+end
+
+local Hitbox = nil
+local hitDB = {}
+
+local oParams = OverlapParams.new()
+oParams.FilterType = Enum.RaycastFilterType.Exclude
+oParams.FilterDescendantsInstances = {char}
+
+local function CreateHitbox()
+	isM1ING = true
+
+	if Hitbox then return end
+
+	Hitbox = Instance.new("Part")
+	Hitbox.Shape = Enum.PartType.Ball
+	Hitbox.CanCollide = false
+	Hitbox.Anchored = true
+	Hitbox.Transparency = 1
+	Hitbox.Size = Vector3.new(8, 8, 8)
+	Hitbox.CFrame = rootPart.CFrame * CFrame.new(0, 0, 0) 
+	Hitbox.Parent = workspace
+	Debris:AddItem(Hitbox, 0.25)
+
+	task.spawn(function()
+		while Hitbox and Hitbox.Parent do
+			Hitbox.CFrame = rootPart.CFrame * CFrame.new(0, 0, 0)
+
+			for _, v in pairs(workspace:GetPartsInPart(Hitbox, oParams)) do
+				local enemyChar = v.Parent
+				if enemyChar and enemyChar:FindFirstChild("Humanoid") and not hitDB[enemyChar] then
+					hitDB[enemyChar] = true
+					
+				end
+			end
+
+			task.wait(0.02)
+		end
+	end)
+end
+
+
+local function DestroyHitbox()
+	isM1ING = false
+	if Hitbox then
+		Hitbox:Destroy()
+		Hitbox = nil
+	end
+end
+
+UIS.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if Debounce then return end
+	if blades.Value == 0 then return end
+	
+	if input.KeyCode == Enum.KeyCode.R then
+		Cooldown()
+	end
+	if input.KeyCode == Enum.KeyCode.F then
+		if Equipped == false then return end
+		remote:FireServer("DropBlades")
+		Equipped = false
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if Equipped == false then return end
+		if isM1ING == true then return end
+		
+		AttackTrack:Play()
+		AttackTrack:GetMarkerReachedSignal("AttackStart"):Connect(function()
+			CreateHitbox()
+		end)
+		AttackTrack:GetMarkerReachedSignal("AttackEnd"):Connect(function()
+			DestroyHitbox()
+		end)
+		
+	end
+	
+end)
+	
